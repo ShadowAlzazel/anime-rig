@@ -20,6 +20,7 @@
     "test": "vitest run",
     "rules": "tsx scripts/rules/cli.ts",
     "validate": "tsx scripts/validate.ts",
+    "png-to-psd": "tsx scripts/png-to-psd.ts",
     "sample": "tsx scripts/generate-sample.ts",
     "prepare": "git config core.hooksPath .githooks || true"
   },

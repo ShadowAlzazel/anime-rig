@@ -42,6 +42,45 @@ export const MOUTH_ROLES: Role[] = [
   'mouth_pout',
 ];
 
+/**
+ * Optional parts LivLiv 0.7.2 recognises (checked by calling classifySemanticRole on each name).
+ * None of them is required; when present they are held to the z-order and L/R rules below.
+ * Roles are listed as LivLiv returns them, so a layer named "cheek" is blush and "closed eye L" is eye_l_closed.
+ */
+export const OPTIONAL_PARTS: { role: Role; names: string; note: string }[] = [
+  {
+    role: 'blush',
+    names: 'blush, cheek, cheeks',
+    note: 'one layer for both cheeks; LivLiv has no left/right blush',
+  },
+  { role: 'nose', names: 'nose', note: 'drawn on the face' },
+  {
+    role: 'eye_l_shine / eye_r_shine',
+    names: 'eye_l_shine, shine L, highlight L',
+    note: 'eye highlights',
+  },
+  {
+    role: 'eye_l_closed / eye_r_closed',
+    names: 'eye_l_closed, closed eye L',
+    note: 'closed-eye frames used for blinking',
+  },
+  {
+    role: 'eye_closed_both',
+    names: 'eye closed, eye_closed',
+    note: 'one closed-eye layer for both eyes',
+  },
+  { role: 'mouth_teeth', names: 'teeth, mouth_teeth', note: 'inside the mouth' },
+  { role: 'mouth_tongue', names: 'tongue, mouth_tongue', note: 'inside the mouth' },
+  { role: 'mouth_lip', names: 'lip, lips, mouth_lip', note: 'lip line' },
+  {
+    role: 'ear_l / ear_r',
+    names: 'ear_l, ear L, cat ear L, fox ear',
+    note: 'ears, including animal ears',
+  },
+  { role: 'tail', names: 'tail, tails', note: 'behind everything else' },
+  { role: 'side_hair_l / side_hair_r', names: 'side_hair_l, side hair L', note: 'side locks' },
+];
+
 export interface RequiredPart {
   /** short id used in messages */
   id: string;
@@ -113,6 +152,12 @@ const is =
 const isMouth = (role: Role) => MOUTH_ROLES.includes(role) || role.startsWith('mouth_');
 const isEyePart = (role: Role) => /^eye_[lr]_(sclera|iris|lashes)$/.test(role);
 const isBrow = (role: Role) => role === 'brow_l' || role === 'brow_r';
+const isShine = (role: Role) => /^eye_[lr]_shine$/.test(role);
+const isClosedEye = (role: Role) => /^eye_([lr]_closed|closed_both)$/.test(role);
+const isEar = (role: Role) => role === 'ear_l' || role === 'ear_r';
+const isSideHair = (role: Role) => role === 'side_hair_l' || role === 'side_hair_r';
+const isMouthInside = (role: Role) => role === 'mouth_teeth' || role === 'mouth_tongue';
+const isFaceDetail = (role: Role) => role === 'blush' || role === 'nose';
 
 export const Z_RULES: ZRule[] = [
   {
@@ -171,6 +216,80 @@ export const Z_RULES: ZRule[] = [
     above: (r) => /^eye_[lr]_lashes$/.test(r),
     sameSide: true,
     why: 'lashes overlap the iris',
+  },
+  {
+    id: 'face-behind-blush-nose',
+    below: is('face'),
+    above: isFaceDetail,
+    why: 'blush and the nose are drawn on the face',
+  },
+  {
+    id: 'face-behind-closed-eyes',
+    below: is('face'),
+    above: isClosedEye,
+    why: 'closed eyes are drawn on the face',
+  },
+  {
+    id: 'iris-behind-shine',
+    below: (r) => /^eye_[lr]_iris$/.test(r),
+    above: isShine,
+    sameSide: true,
+    why: 'the highlight sits on the iris',
+  },
+  {
+    id: 'shine-behind-lashes',
+    below: isShine,
+    above: (r) => /^eye_[lr]_lashes$/.test(r),
+    sameSide: true,
+    why: 'lashes overlap the highlight',
+  },
+  {
+    id: 'closed-eyes-behind-front-hair',
+    below: isClosedEye,
+    above: is('front_hair'),
+    why: 'front hair is above the eyes',
+  },
+  {
+    id: 'shine-behind-front-hair',
+    below: isShine,
+    above: is('front_hair'),
+    why: 'front hair is above the eyes',
+  },
+  {
+    id: 'mouth-inside-behind-front-hair',
+    below: isMouthInside,
+    above: is('front_hair'),
+    why: 'front hair is above the mouth',
+  },
+  {
+    id: 'back-hair-behind-ears',
+    below: is('back_hair'),
+    above: isEar,
+    why: 'ears sit in front of the back hair',
+  },
+  {
+    id: 'ears-behind-front-hair',
+    below: isEar,
+    above: is('front_hair'),
+    why: 'bangs overlap the base of the ears',
+  },
+  {
+    id: 'tail-behind-back-hair',
+    below: is('tail'),
+    above: is('back_hair'),
+    why: 'the tail is behind the hair',
+  },
+  {
+    id: 'tail-behind-body',
+    below: is('tail'),
+    above: is('body'),
+    why: 'the tail is behind the body',
+  },
+  {
+    id: 'face-behind-side-hair',
+    below: is('face'),
+    above: isSideHair,
+    why: 'side locks hang in front of the face',
   },
   {
     id: 'face-behind-front-hair',

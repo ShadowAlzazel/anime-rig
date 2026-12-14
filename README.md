@@ -179,6 +179,31 @@ thing. Checks (ids as printed in reports):
 | `canvas-bounds`  | a layer is entirely outside the canvas (warns if it overhangs the edge)                                                                                                       |
 | `blend-mode`     | warns on modes LivLiv's PSD importer does not keep (it keeps normal, multiply, screen, linear dodge)                                                                          |
 
+#### Layer names
+
+Required parts are listed under `required-parts` above. These optional parts are also understood; each was checked by
+calling LivLiv 0.7.2's `classifySemanticRole`. They are never required, but when present they must follow the z-order
+and L/R pair rules.
+
+| Optional part                    | Example layer names            | Placement rules                                                  |
+| -------------------------------- | ------------------------------ | ---------------------------------------------------------------- |
+| `blush` (cheeks)                 | `blush`, `cheek`, `cheeks`     | above the face; LivLiv has no left/right blush                   |
+| `nose`                           | `nose`                         | above the face                                                   |
+| `eye_l_shine` / `eye_r_shine`    | `eye_l_shine`, `shine L`       | above the iris, below the lashes, below the front hair; L/R pair |
+| `eye_l_closed` / `eye_r_closed`  | `eye_l_closed`, `closed eye L` | above the face, below the front hair; L/R pair                   |
+| `eye_closed_both`                | `eye closed`, `eye_closed`     | above the face, below the front hair                             |
+| `mouth_teeth`, `mouth_tongue`    | `teeth`, `tongue`              | below the front hair                                             |
+| `mouth_lip`                      | `lip`, `lips`                  | treated as a mouth                                               |
+| `mouth_smile`, `mouth_pout`, ... | `mouth smile`, `mouth open`    | mouth frames; treated as a mouth                                 |
+| `ear_l` / `ear_r`                | `ear_l`, `ear L`, `cat ear L`  | above the back hair, below the front hair; L/R pair              |
+| `tail`                           | `tail`, `tails`                | below the back hair and the body                                 |
+| `side_hair_l` / `side_hair_r`    | `side_hair_l`, `side hair L`   | above the face; L/R pair                                         |
+
+Not recognised by LivLiv 0.7.2, so not part of the convention: `fang` and `fangs` (role `unknown`; `mouth_fang` is read
+as `mouth_closed`), and a bare `highlight` (role `unknown`; `highlight L` is read as `eye_l_shine`). A fang drawn on a
+mouth layer simply rides along with that mouth. Other names LivLiv knows but this convention does not check yet include
+`glasses`, `headwear`, `ribbon`, `accessory`, `clothes`, `ahoge` and `twintail_l` / `twintail_r`.
+
 Convention note: `_l` means the image-left side (the sample's `eye_l` is on the left of the picture).
 
 ### Adding a character

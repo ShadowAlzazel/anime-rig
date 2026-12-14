@@ -88,6 +88,9 @@
       return;
     }
     player = new Player(canvas, { followPointer: 'page' });
+    // Dev-only handle for browser smoke tests (Playwright): drive params, blink and the mouth from outside.
+    if (import.meta.env.DEV)
+      (window as { __animeRig?: { player: Player } }).__animeRig = { player };
     void chooseBundled(selected);
   });
 

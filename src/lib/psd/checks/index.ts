@@ -3,6 +3,7 @@ import { blendMode } from './blend-mode';
 import { canvasBounds } from './canvas-bounds';
 import { canvasSize } from './canvas-size';
 import { colorFormat } from './color-format';
+import { extras } from './extras';
 import { layerBudget } from './layer-budget';
 import { layerState } from './layer-state';
 import { lrPairs } from './lr-pairs';
@@ -22,4 +23,5 @@ export const checks: Check[] = [
   layerState,
   canvasBounds,
   blendMode,
+  extras,
 ];

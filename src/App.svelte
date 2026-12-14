@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { Player } from '@livliv-dev/player';
-  import { loadAny } from '@livliv-dev/player/import';
+  import { importModel, loadAny } from '@livliv-dev/player/import';
   import type { ImportReport } from '@livliv-dev/player/import';
   import type { FaceTracking } from '@livliv-dev/player/tracking';
   import type { LipSync } from '@livliv-dev/player/voice';
@@ -12,6 +12,7 @@
     summarizeReport,
   } from './lib/demo/load-character';
   import type { PreparedCharacter } from './lib/demo/load-character';
+  import { applyExtras, encodePngInBrowser, readExtraLayers } from './lib/demo/extras-model';
   import type { ValidationReport } from './lib/psd/types';
 
   // Every PSD under assets/characters/<name>/ shows up here, built into the bundle as a URL.
@@ -36,7 +37,10 @@
   let error = $state('');
   let validation = $state<ValidationReport>();
   let importReport = $state<ImportReport>();
-  let expressions = $state<{ id: string; label: string }[]>([]);
+  let expressions = $state<{ id: string; label: string; hotkey?: string }[]>([]);
+  let extrasNote = $state('');
+  let hasMass = $state(false);
+  let massAmount = $state(1);
   let follow = $state<FollowMode>('page');
   let idle = $state(true);
   let tracker = $state<FaceTracking>();
@@ -55,9 +59,21 @@
     }
     status = 'loading ' + prepared.name + '...';
     try {
-      const result = await loadAny(player, prepared.file, { name: prepared.name });
-      importReport = result.report;
-      expressions = player.expressions.map((e) => ({ id: e.id, label: e.label }));
+      // Hidden expr_* / soft_mass layers become native LivLiv expressions and a soft mass (extras-model.ts).
+      const extras = readExtraLayers(new Uint8Array(await prepared.file.arrayBuffer()));
+      if (extras.length > 0) {
+        const imported = await importModel(prepared.file, { name: prepared.name });
+        const { files, summary } = await applyExtras(imported, extras, encodePngInBrowser);
+        await player.load(files);
+        importReport = imported.report;
+        extrasNote = 'extras: ' + summary.join(', ');
+      } else {
+        importReport = (await loadAny(player, prepared.file, { name: prepared.name })).report;
+        extrasNote = '';
+      }
+      expressions = player.expressions.map((e) => ({ id: e.id, label: e.label, hotkey: e.hotkey }));
+      hasMass = !!player.model?.parts?.some((p) => p.kind === 'mass');
+      massAmount = 1;
       status = prepared.name + ': ' + summarizeReport(prepared.report);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -106,6 +122,22 @@
   $effect(() => {
     if (player) player.idle = idle;
   });
+  $effect(() => {
+    if (player && hasMass) player.setTuning({ ...player.tuning, partsMass: massAmount });
+  });
+
+  /** Number keys show the expression with that hotkey; 0 or Escape goes back to neutral. */
+  function onKey(event: KeyboardEvent) {
+    if (
+      !player ||
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLSelectElement
+    )
+      return;
+    if (event.key === '0' || event.key === 'Escape') player.setExpression(null);
+    const hit = expressions.find((e) => e.hotkey === event.key);
+    if (hit) player.setExpression(hit.id);
+  }
 
   /** Svelte action: shows the tracker's camera <video> inside a div, and removes it again when it goes away. */
   function mountVideo(node: HTMLElement, video: HTMLVideoElement | null | undefined) {
@@ -166,6 +198,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <main>
   <h1>anime-rig <small>layered PSD to LivLiv Player</small></h1>
 
@@ -208,9 +242,18 @@
     <fieldset>
       <legend>Expressions and actions</legend>
       {#each expressions as e (e.id)}
-        <button onclick={() => player?.setExpression(e.id)}>{e.label}</button>
+        <button onclick={() => player?.setExpression(e.id)}>
+          {e.label}{e.hotkey ? ' (' + e.hotkey + ')' : ''}
+        </button>
       {/each}
-      <button onclick={() => player?.setExpression(null)}>neutral</button>
+      <button onclick={() => player?.setExpression(null)}>neutral (0)</button>
+      {#if extrasNote}<p class="note">{extrasNote}</p>{/if}
+      {#if hasMass}
+        <label>
+          soft mass {massAmount.toFixed(1)}
+          <input type="range" min="0" max="2" step="0.1" bind:value={massAmount} />
+        </label>
+      {/if}
       <div>
         {#each ACTIONS as a (a)}<button onclick={() => player?.act(a)}>{a}</button>{/each}
       </div>

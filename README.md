@@ -141,6 +141,10 @@ The PSD is validated in the browser first; a failing PSD is not loaded and the i
 - **Mouse follow** works with no camera or microphone (the player's own `followPointer`: `page`, `canvas` or off).
 - **Camera** (optional) uses LivLiv's face tracking; if the camera is refused it plays LivLiv's built-in demo motion.
 - **Microphone** (optional) uses LivLiv's lip sync.
+- **Smoke-test handle** (dev server only): `window.__animeRig.player` is the live `Player`, so a headless browser
+  (Playwright) can load a PSD through the file input, then set `player.idle = false` and drive `player.params`
+  (`eyeLOpen`, `eyeROpen`, `mouthOpen`, `angleX`, ...) to screenshot a blink, an open mouth or a head turn. It is not
+  set in `npm run build`.
 
 Camera caveat, from LivLiv's API.md: face tracking downloads about 8 MB of MediaPipe wasm from jsDelivr and the face
 model from Google, and MediaPipe itself sends usage statistics to Google (`odml.pa.googleapis.com`). Nothing leaves

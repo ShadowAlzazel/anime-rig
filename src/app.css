@@ -1,0 +1,95 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #14121c;
+  color: #ece8f6;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(280px, 520px) 1fr;
+  gap: 1.5rem;
+}
+@media (max-width: 800px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+}
+h1 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 1.4rem;
+}
+h1 small {
+  font-weight: 400;
+  opacity: 0.6;
+  margin-left: 0.5rem;
+}
+.stage canvas {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  background: #1f1b2e;
+  border-radius: 12px;
+  display: block;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+fieldset {
+  border: 1px solid #3a3452;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  margin: 0;
+}
+legend {
+  padding: 0 0.4rem;
+  opacity: 0.8;
+}
+button,
+select {
+  background: #2c2644;
+  color: inherit;
+  border: 1px solid #4a4270;
+  border-radius: 8px;
+  padding: 0.4rem 0.8rem;
+  margin: 0.2rem 0.3rem 0.2rem 0;
+  font: inherit;
+}
+button:hover {
+  background: #3a3260;
+}
+button[aria-pressed='true'] {
+  background: #5a3f8f;
+}
+.note {
+  font-size: 0.85rem;
+  opacity: 0.7;
+  margin: 0.4rem 0 0;
+}
+.error {
+  color: #ff8f9f;
+}
+ul.issues {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+}
+ul.issues li.error {
+  color: #ff8f9f;
+}
+ul.issues li.warn {
+  color: #ffd27a;
+}
+video.preview {
+  width: 160px;
+  border-radius: 8px;
+  margin-top: 0.5rem;
+  transform: scaleX(-1);
+}

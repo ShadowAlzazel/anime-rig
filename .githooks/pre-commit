@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fast subset of the factory (format, lint, repo rules). The full "npm run check" must still pass before work is done.
+exec npm run --silent check:fast

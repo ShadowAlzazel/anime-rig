@@ -7,6 +7,8 @@ Svelte 5, Vite, strict TypeScript. MIT licensed.
 
 Build log: [docs/HOW-IT-WAS-BUILT.md](docs/HOW-IT-WAS-BUILT.md), how it was built and where the factory helped.
 
+Layer splitting: [docs/LAYER-SPLITTING.md](docs/LAYER-SPLITTING.md), Nano Banana 3 prompts and a by-hand Krita guide for turning one illustration into rig layers.
+
 ## Quick start
 
 Needs **Node.js 22 or newer** and **npm**. Check with `node --version`.
@@ -24,6 +26,7 @@ Other commands:
 npm run check          # the whole factory: format, lint, types, tests, repo rules
 npm run build          # production build into dist/ (npm run preview to serve it)
 npm run validate -- assets/characters/sample/sample.psd   # check a layered PSD on its own
+npm run png-to-psd -- layers out.psd   # assemble same-size PNG layers (bottom-to-top order) into a PSD
 npm run sample         # regenerate the sample character PSD
 ```
 

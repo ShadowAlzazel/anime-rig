@@ -5,6 +5,8 @@
  *   expr_<id>          an expression patch drawn over the face while expression <id> shows (LivLiv role "expr")
  *   expr_<id>_brows    that expression's brows, drawn over the bangs (LivLiv role "expr_brows")
  *   soft_mass [k=v ..] one or two opaque blobs marking a soft mass that sways with the body (LivLiv rig.parts kind "mass")
+ *   swing <layer> [k=v ..]  a silhouette over a visible layer that makes it swing on a spring rope (LivLiv rig.chains):
+ *                      hair strands, a cape, a bow. The rope runs through the silhouette from its root side to its tip
  *
  * <id> is a standard LivLiv expression id (FORMAT.md appendix A) or the model's own, starting "x_".
  */
@@ -49,9 +51,71 @@ export interface MassSettings {
   pins: { line: [[number, number], [number, number]]; near: number; far: number }[];
 }
 
+/** Where a swinging piece hangs from: the side of its silhouette the rope's root is on. */
+export type SwingRoot = 'top' | 'bottom' | 'left' | 'right';
+
+/**
+ * A swing's settings, in physical words. extras-model turns them into a LivLiv chain (FORMAT.md appendix C):
+ * hz -> k, damp -> damp, weight -> drive, gravity -> hang, max -> limit.
+ */
+export interface SwingSettings {
+  /** the visible layer it moves, by name */
+  target: string;
+  /** what the rope's root moves with: the head (hair) or the body (clothes) */
+  attach: 'head' | 'body';
+  /** natural frequency at the root and at the tip, Hz: higher is stiffer and quicker */
+  hz: [number, number];
+  /** damping ratio: about 0.1 swings on and on, 0.3 settles in a couple of swings, 1 does not overshoot */
+  damp: number;
+  /** how far the root's acceleration throws it (LivLiv drive): 0 never lags, 1 a free hanging piece */
+  weight: number;
+  /** how much it keeps hanging straight down as its root tilts (LivLiv hang): 0 tilts with the root, 1 plumb */
+  gravity: number;
+  /** the farthest any rope point may move from rest, px (LivLiv limit) */
+  max: number;
+  /** idle sway in still air (LivLiv wind), and its frequency in Hz */
+  wind: number;
+  windHz?: number;
+  root: SwingRoot;
+  /** rope points, root included */
+  points: number;
+  /** px from the rope past which the layer stops following it (default: the silhouette's own reach) */
+  reach?: number;
+  /** px: how fast a rope's pull falls off across the layer when one layer has several ropes (LivLiv sigma) */
+  soft?: number;
+}
+
+/** Ranges for the number settings of a swing. */
+export const SWING_RANGES = {
+  hz: [0.2, 6],
+  damp: [0.02, 1.5],
+  weight: [0, 3],
+  gravity: [0, 1],
+  max: [1, 400],
+  wind: [0, 3],
+  wind_hz: [0.05, 3],
+  points: [3, 12],
+  reach: [1, 2000],
+  soft: [4, 1000],
+} as const satisfies Record<string, readonly [number, number]>;
+
+/** What a swing starts from when the layer name says nothing (a gentle, well-damped hanging piece). */
+export const SWING_DEFAULTS: Omit<SwingSettings, 'target'> = {
+  attach: 'head',
+  hz: [1.4, 0.9],
+  damp: 0.3,
+  weight: 1,
+  gravity: 0.6,
+  max: 30,
+  wind: 0.3,
+  root: 'top',
+  points: 5,
+};
+
 export type Extra =
   | { kind: 'expr'; id: string; brows: boolean }
   | { kind: 'mass'; settings: MassSettings }
+  | { kind: 'swing'; settings: SwingSettings }
   | { kind: 'invalid'; reason: string };
 
 const EXPR = /^expr_([a-z][a-z0-9_]{0,31})$/;
@@ -136,9 +200,83 @@ function massExtra(rest: string): Extra {
   return { kind: 'mass', settings };
 }
 
+const SWING_KEYS =
+  'attach=head|body, hz=root:tip, damp, weight, gravity, max, wind, wind_hz, root=top|bottom|left|right, points, reach, soft';
+
+/** The one-number settings, as written in a layer name -> their SwingSettings field. */
+const NUMBER_FIELDS = {
+  damp: 'damp',
+  weight: 'weight',
+  gravity: 'gravity',
+  max: 'max',
+  wind: 'wind',
+  wind_hz: 'windHz',
+  points: 'points',
+  reach: 'reach',
+  soft: 'soft',
+} as const satisfies Record<Exclude<keyof typeof SWING_RANGES, 'hz'>, keyof SwingSettings>;
+
+function inRange(key: keyof typeof SWING_RANGES, n: number): boolean {
+  const [lo, hi] = SWING_RANGES[key];
+  return Number.isFinite(n) && n >= lo && n <= hi;
+}
+
+function swingExtra(target: string, rest: string): Extra {
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(target)) {
+    return {
+      kind: 'invalid',
+      reason: 'swing needs the name of the layer it moves first: swing <layer> [settings]',
+    };
+  }
+  const s: SwingSettings = { target, ...SWING_DEFAULTS, hz: [...SWING_DEFAULTS.hz] };
+  const bad = (token: string, why: string): Extra => ({
+    kind: 'invalid',
+    reason: 'swing ' + target + ': "' + token + '" ' + why,
+  });
+  for (const token of rest.split(/\s+/).filter(Boolean)) {
+    const eq = token.indexOf('=');
+    if (eq <= 0) return bad(token, 'is not key=value (settings: ' + SWING_KEYS + ')');
+    const key = token.slice(0, eq);
+    const value = token.slice(eq + 1);
+    if (key === 'attach') {
+      if (value !== 'head' && value !== 'body')
+        return bad(token, 'must be attach=head or attach=body');
+      s.attach = value;
+      continue;
+    }
+    if (key === 'root') {
+      if (value !== 'top' && value !== 'bottom' && value !== 'left' && value !== 'right')
+        return bad(token, 'must be root=top, bottom, left or right');
+      s.root = value;
+      continue;
+    }
+    const list = value.split(':').map(Number);
+    if (key === 'hz') {
+      const [a, b = a] = list as [number, number?];
+      if (list.length > 2 || !inRange('hz', a) || !inRange('hz', b))
+        return bad(
+          token,
+          'must be hz=<root>:<tip> or hz=<both>, each ' + SWING_RANGES.hz.join(' to '),
+        );
+      s.hz = [a, b];
+      continue;
+    }
+    if (!(key in NUMBER_FIELDS))
+      return bad(token, 'is not a swing setting (settings: ' + SWING_KEYS + ')');
+    const k = key as keyof typeof NUMBER_FIELDS;
+    const n = list[0] as number;
+    if (list.length !== 1 || !inRange(k, n))
+      return bad(token, 'must be one number from ' + SWING_RANGES[k].join(' to '));
+    s[NUMBER_FIELDS[k]] = k === 'points' ? Math.round(n) : n;
+  }
+  return { kind: 'swing', settings: s };
+}
+
 /** What a layer name means as an extra, or undefined when it is an ordinary layer. */
 export function parseExtra(name: string): Extra | undefined {
   const trimmed = name.trim();
+  const swing = /^swing(?:\s+(\S+))?(?:\s+(.*))?$/.exec(trimmed);
+  if (swing) return swingExtra(swing[1] ?? '', swing[2] ?? '');
   const mass = /^soft_mass(?:\s+(.*))?$/.exec(trimmed);
   if (mass) return massExtra(mass[1] ?? '');
   if (!trimmed.startsWith('expr_')) return undefined;

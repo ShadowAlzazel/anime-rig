@@ -105,12 +105,16 @@ export const REQUIRED_PARTS: RequiredPart[] = [
   { id: 'front_hair', roles: ['front_hair'], why: 'bangs sit above the eyes' },
 ];
 
-/** Roles where more than one layer is almost certainly a mistake (LivLiv expects a single one). */
+/**
+ * Roles where more than one layer is almost certainly a mistake (LivLiv expects a single one).
+ * Not back_hair: LivLiv 0.7.2's importer gives every back_hair layer group hair_back and never looks one up by role,
+ * and long hair split into sections, each on its own swing rope, is a pattern this repo documents
+ * (docs/RIGGING-ACCESSORIES-AND-HAIR.md).
+ */
 export const SINGULAR_ROLES: Role[] = [
   'face',
   'body',
   'neck',
-  'back_hair',
   'eye_l_sclera',
   'eye_r_sclera',
   'eye_l_iris',

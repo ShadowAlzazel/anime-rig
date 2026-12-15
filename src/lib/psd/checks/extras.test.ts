@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { goodPsd, layer } from '../flat.testing';
 import { layerState } from './layer-state';
-import { extras } from './extras';
+import { extras, MAX_SWINGS } from './extras';
 
 const withExtras = (...layers: ReturnType<typeof layer>[]) => {
   const psd = goodPsd();
@@ -39,5 +39,39 @@ describe('extras', () => {
     expect(msgs).toContain('no expr_sad patch');
     expect(msgs).toContain('x_');
     expect(msgs).toContain('2 soft_mass layers');
+  });
+  it('accepts a hidden swing over a visible layer', () => {
+    const psd = withExtras(hidden('swing front_hair attach=head max=20'));
+    expect(extras.run(psd)).toEqual([]);
+    expect(layerState.run(psd)).toEqual([]);
+  });
+  it('rejects swings naming no layer, a hidden layer, or one layer twice, and empty swings', () => {
+    const msgs = extras
+      .run(
+        withExtras(
+          hidden('swing cape'),
+          hidden('swing brow_l'),
+          hidden('swing brow_l hz=2'),
+          layer('ghost', { visible: false }),
+          hidden('swing ghost'),
+          layer('swing body', { visible: false, hasPixels: false }),
+        ),
+      )
+      .map((i) => i.message)
+      .join(' | ');
+    expect(msgs).toContain('no layer has that name');
+    expect(msgs).toContain('2 swing layers for "brow_l"');
+    expect(msgs).toContain('which is hidden');
+    expect(msgs).toContain('needs pixels');
+  });
+  it('caps swings at what LivLiv plays', () => {
+    const names = Array.from({ length: MAX_SWINGS + 1 }, (_, i) => 'part_' + i);
+    const psd = withExtras(
+      ...names.map((n) => layer(n)),
+      ...names.map((n) => hidden('swing ' + n)),
+    );
+    expect(extras.run(psd).map((i) => i.message)).toContain(
+      MAX_SWINGS + 1 + ' swing layers; LivLiv plays ' + MAX_SWINGS + ' ropes at most',
+    );
   });
 });

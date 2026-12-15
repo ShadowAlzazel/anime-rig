@@ -1,8 +1,8 @@
 /**
  * Turns this repo's PSD extras (see src/lib/psd/extras.ts) into native LivLiv features on an imported model:
  * expression patches (layer roles "expr" / "expr_brows", FORMAT.md section 6 and appendix B) and a soft mass
- * (rig.parts kind "mass", FORMAT.md appendix E.3). LivLiv's own PSD importer skips hidden layers, so without this
- * step the extras are simply not there.
+ * (rig.parts kind "mass", FORMAT.md appendix E.3) and swinging pieces (rig.chains, appendix C; see physics-model.ts).
+ * LivLiv's own PSD importer skips hidden layers, so without this step the extras are simply not there.
  */
 import { readPsd } from 'ag-psd';
 import type { Layer } from 'ag-psd';
@@ -10,11 +10,22 @@ import { parseExtra, STANDARD_EXPRESSIONS } from '../psd/extras';
 // flatten.ts registers ag-psd's ImageData factory, which readPsd needs for layer pixels (Node and browser).
 import '../psd/flatten';
 import type { Extra, MassSettings } from '../psd/extras';
+import { ropeFromSilhouette, swingChain, RIG_KEY } from './physics-model';
+import type { LivLivChain, SwingInfo } from './physics-model';
 
 export interface RgbaImage {
   width: number;
   height: number;
   data: Uint8ClampedArray;
+}
+
+/** A visible PSD layer a swing moves: its place among the PSD's pixel layers (LivLiv names it psd_<index>) and box. */
+export interface SwingTarget {
+  index: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
 export interface ExtraLayer {
@@ -23,6 +34,8 @@ export interface ExtraLayer {
   left: number;
   top: number;
   image: RgbaImage;
+  /** for a swing: the layer it moves, when the PSD has it */
+  target?: SwingTarget;
 }
 
 /** The extras in a PSD, with their pixels. Invalid or empty ones are left out (the validator reports them). */
@@ -33,13 +46,27 @@ export function readExtraLayers(bytes: Uint8Array): ExtraLayer[] {
     skipThumbnail: true,
   });
   const out: ExtraLayer[] = [];
+  const plain = new Map<string, SwingTarget>();
+  let index = 0;
   const walk = (layers: Layer[]) => {
     for (const l of layers) {
       if (l.children) {
         walk(l.children);
         continue;
       }
+      const at = index++;
       const extra = parseExtra(l.name ?? '');
+      if (!extra && !l.hidden && !plain.has((l.name ?? '').trim())) {
+        const left = l.left ?? 0;
+        const top = l.top ?? 0;
+        plain.set((l.name ?? '').trim(), {
+          index: at,
+          left,
+          top,
+          width: (l.right ?? left) - left,
+          height: (l.bottom ?? top) - top,
+        });
+      }
       const img = l.imageData;
       if (!extra || extra.kind === 'invalid' || !img || img.width === 0 || img.height === 0)
         continue;
@@ -53,6 +80,10 @@ export function readExtraLayers(bytes: Uint8Array): ExtraLayer[] {
     }
   };
   walk(psd.children ?? []);
+  for (const x of out) {
+    const target = x.extra.kind === 'swing' ? plain.get(x.extra.settings.target) : undefined;
+    if (target) x.target = target;
+  }
   return out;
 }
 
@@ -130,7 +161,55 @@ interface ModelLayer {
   group: string;
   role?: string;
   hide?: Record<string, number>;
+  bones?: string[];
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
   [key: string]: unknown;
+}
+
+/** The model layer LivLiv made from a PSD layer: psd_<index> as its importer names plain layers, else by its box. */
+function modelLayerFor(layers: ModelLayer[], t: SwingTarget): ModelLayer | undefined {
+  const sameBox = (l: ModelLayer) =>
+    l.x === t.left && l.y === t.top && l.w === t.width && l.h === t.height;
+  return layers.find((l) => l.id === 'psd_' + t.index) ?? layers.find(sameBox);
+}
+
+/** Adds rig.chains for the swing extras, replacing any rope LivLiv gave those layers itself. */
+function addSwings(
+  model: Record<string, unknown>,
+  layers: ModelLayer[],
+  extras: ExtraLayer[],
+): { added: number; missing: string[] } {
+  const swings: SwingInfo[] = [];
+  const chains: LivLivChain[] = [];
+  const missing: string[] = [];
+  const used = new Set<string>();
+  for (const x of extras) {
+    if (x.extra.kind !== 'swing') continue;
+    const s = x.extra.settings;
+    const layer = x.target && modelLayerFor(layers, x.target);
+    const rope = ropeFromSilhouette(x, s.root, s.points);
+    if (!layer || !rope || used.has(layer.id)) {
+      missing.push(s.target);
+      continue;
+    }
+    used.add(layer.id);
+    const id = ('sw_' + s.target.replace(/[^A-Za-z0-9_]/g, '_')).slice(0, 64);
+    chains.push(swingChain(id, rope, s));
+    layer.bones = [id];
+    swings.push({ id, target: s.target, layerId: layer.id, rope, settings: s });
+  }
+  if (!chains.length) return { added: 0, missing };
+  const rig = (model.rig as Record<string, unknown> | undefined) ?? {};
+  const referenced = new Set(layers.flatMap((l) => l.bones ?? []));
+  const kept = ((rig.chains as { id: string }[] | undefined) ?? []).filter((c) =>
+    referenced.has(c.id),
+  );
+  model.rig = { ...rig, chains: [...kept, ...chains] };
+  model[RIG_KEY] = { ...((model[RIG_KEY] as Record<string, unknown> | undefined) ?? {}), swings };
+  return { added: chains.length, missing };
 }
 
 interface ModelExpression {
@@ -235,6 +314,9 @@ export function augmentModel(modelJson: Record<string, unknown>, extras: ExtraLa
       summary.push('soft mass (' + lobes.length + ' lobe' + (lobes.length === 1 ? '' : 's') + ')');
     }
   }
+  const swung = addSwings(model, layers, extras);
+  if (swung.added) summary.push(swung.added + ' swinging piece' + (swung.added === 1 ? '' : 's'));
+  if (swung.missing.length) summary.push('swing without its layer: ' + swung.missing.join(', '));
   model.layers = layers;
   return { model, textures, summary };
 }

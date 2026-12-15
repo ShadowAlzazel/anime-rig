@@ -138,7 +138,11 @@ touch the disk themselves.
 
 ## The character playground
 
-`npm run dev` opens a page that loads every PSD in `assets/characters/*/` (plus any PSD you pick) into LivLiv Player.
+`npm run dev` opens a page that loads every PSD in `assets/characters/*/` (plus any PSD you pick or drop
+anywhere onto the page) into LivLiv Player. The page uses a frosted "apple glass" look borrowed from the doctor
+page of [Sususura](https://github.com/ShadowAlzazel/sususura) (`kitten/doctor.html`): pastel gradient backdrop,
+translucent blurred panels, pill buttons and a light/dark switch (the moon/sun button; it follows the system until
+you pick one).
 The PSD is validated in the browser first; a failing PSD is not loaded and the issues are listed.
 
 - **Mouse follow** works with no camera or microphone (the player's own `followPointer`: `page`, `canvas` or off).
@@ -232,7 +236,23 @@ The playground adds two native LivLiv features from **hidden** layers that the i
 
 `npm run png-to-psd` writes these layers hidden by name, and the validator's `extras` check keeps them well formed. In the
 playground, number keys show the expression with that hotkey and `0` or Escape goes back to neutral; a slider scales the
-soft mass when the character has one.
+soft mass when the character has one. The **Expressions** panel shows one tile per face with its key; click a tile or
+press its key, and the face that is showing is highlighted (the highlight follows the player's own expression weights).
+
+### Look and theme tokens
+
+All colours, the blur, radii, shadows, font and motion live as CSS custom properties in **`src/theme.css`**;
+`src/app.css` only lays out components and reads those tokens. To retheme, edit `src/theme.css`:
+
+- Sususura's tokens, copied as they are, for light (`:root`) and dark (`:root[data-theme='dark']`): `--ink`, `--soft`,
+  `--glass`, `--edge`, `--shine`, `--chip`, `--up`, `--down`, `--off`, the backdrop colours `--bg1`..`--bg3`, the
+  system font stack `--font`, `--glass-blur` (`blur(26px) saturate(170%)`), `--radius-glass` (26px) and the glass
+  shadows.
+- Playground additions: `--accent-1` / `--accent-2` (the pink-to-lilac gradient on the active face and pressed toggles),
+  `--accent-ink` (text on that gradient), `--stage-glow`, `--stage-floor` and `--sparkle` (the backdrop behind the
+  character), `--warn`, `--focus` and a few radii.
+
+Motion (hover lifts, the theme button) is turned off when the browser asks for reduced motion.
 
 ### Adding a character
 

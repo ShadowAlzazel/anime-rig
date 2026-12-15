@@ -1,0 +1,70 @@
+/*
+ * Theme tokens for the playground: the "cute apple glass" look of Sususura's doctor page
+ * (ShadowAlzazel/sususura, kitten/doctor.html). Its values are copied as they are; the tokens marked
+ * "playground" are new here (accent, stage backdrop, status colours) and tuned to sit in the same palette.
+ * Retheme by editing this file only; every component reads these custom properties.
+ */
+:root {
+  /* Sususura, light */
+  --ink: #2b2140;
+  --soft: #6b5f80;
+  --glass: rgba(255, 255, 255, 0.42);
+  --edge: rgba(255, 255, 255, 0.7);
+  --shine: rgba(255, 255, 255, 0.55);
+  --up: #34c77b;
+  --down: #ff5f7e;
+  --off: #b9b0c9;
+  --chip: rgba(255, 255, 255, 0.55);
+  --bg1: #ffd6e8;
+  --bg2: #d9d4ff;
+  --bg3: #c8f1ff;
+
+  /* Sususura shape, blur and motion */
+  --font:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui,
+    sans-serif;
+  --glass-blur: blur(26px) saturate(170%);
+  --radius-glass: 26px;
+  --radius-inner: 18px;
+  --radius-pill: 999px;
+  --shadow-glass: 0 10px 40px rgba(60, 30, 90, 0.12), inset 0 1px 0 var(--shine);
+  --shadow-lift: 0 14px 44px rgba(60, 30, 90, 0.18), inset 0 1px 0 var(--shine);
+  --motion: 0.15s ease;
+
+  /* playground additions, light */
+  --glass-strong: rgba(255, 255, 255, 0.66);
+  --accent-1: #ff8fb8;
+  --accent-2: #a99bff;
+  --accent-ink: #2b2140;
+  --stage-glow: rgba(255, 255, 255, 0.75);
+  --stage-floor: rgba(120, 80, 170, 0.16);
+  --warn: #8a5a00;
+  --focus: #7b5cd6;
+  --shadow-accent: 0 6px 18px rgba(214, 96, 150, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --sparkle: rgba(255, 255, 255, 0.9);
+}
+
+:root[data-theme='dark'] {
+  /* Sususura, dark */
+  --ink: #f6f0ff;
+  --soft: #bfb3d6;
+  --glass: rgba(40, 30, 60, 0.45);
+  --edge: rgba(255, 255, 255, 0.16);
+  --shine: rgba(255, 255, 255, 0.08);
+  --chip: rgba(255, 255, 255, 0.1);
+  --off: #6f6585;
+  --bg1: #3a1f4d;
+  --bg2: #1d2350;
+  --bg3: #123b4a;
+
+  /* playground additions, dark */
+  --glass-strong: rgba(60, 46, 88, 0.7);
+  --accent-1: #ff7fb0;
+  --accent-2: #9b8cff;
+  --stage-glow: rgba(255, 214, 232, 0.16);
+  --stage-floor: rgba(0, 0, 0, 0.3);
+  --warn: #ffd27a;
+  --focus: #c9b8ff;
+  --shadow-accent: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  --sparkle: rgba(255, 255, 255, 0.55);
+}

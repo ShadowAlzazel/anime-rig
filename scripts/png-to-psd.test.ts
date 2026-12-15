@@ -131,6 +131,18 @@ describe('assemblePsd', () => {
 });
 
 describe('decodePng', () => {
+  it('writes extras (expr_*, soft_mass) hidden and everything else visible', () => {
+    const psd = assemblePsd([
+      solid('face', 300, 300, [200, 150, 150, 255]),
+      solid('expr_angry', 300, 300, [200, 0, 0, 255]),
+      solid('soft_mass hz=2', 300, 300, [0, 0, 0, 255]),
+    ]).psd;
+    expect(flattenPsd(psd).layers.map((l) => [l.name, l.visible, l.role])).toEqual([
+      ['face', true, 'face'],
+      ['expr_angry', false, 'extra'],
+      ['soft_mass hz=2', false, 'extra'],
+    ]);
+  });
   it('reports unreadable files', () => {
     expect(() => decodePng('x.png', new Uint8Array([1, 2, 3]))).toThrow(/not a readable PNG/);
   });

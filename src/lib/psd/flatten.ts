@@ -1,6 +1,7 @@
 import { initializeCanvas, readPsd } from 'ag-psd';
 import type { Layer } from 'ag-psd';
 import { classifySemanticRole } from '@livliv-dev/player/import';
+import { parseExtra } from './extras';
 import type { FlatLayer, FlatPsd } from './types';
 
 // ag-psd needs a way to make pixel buffers. We never draw, so a plain RGBA buffer is enough, in Node and browsers.
@@ -40,6 +41,11 @@ export function classifyLayer(name: string, groupPath: string): string {
   );
 }
 
+/** Role "extra" for this repo's hidden extras (expr_*, soft_mass), otherwise the role LivLiv gives the layer. */
+export function roleOf(name: string, groupPath: string): string {
+  return parseExtra(name) ? 'extra' : classifyLayer(name, groupPath);
+}
+
 function hasOpaquePixel(layer: Layer): boolean {
   const data = layer.imageData?.data;
   if (!data) return false;
@@ -65,7 +71,7 @@ function walk(layers: Layer[], path: string[], parentVisible: boolean, out: Flat
       index: out.length,
       name,
       group,
-      role: classifyLayer(name, group),
+      role: roleOf(name, group),
       visible,
       opacity: layer.opacity ?? 1,
       blendMode: layer.blendMode ?? 'normal',

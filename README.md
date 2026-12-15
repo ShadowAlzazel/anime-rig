@@ -144,6 +144,10 @@ The PSD is validated in the browser first; a failing PSD is not loaded and the i
 - **Mouse follow** works with no camera or microphone (the player's own `followPointer`: `page`, `canvas` or off).
 - **Camera** (optional) uses LivLiv's face tracking; if the camera is refused it plays LivLiv's built-in demo motion.
 - **Microphone** (optional) uses LivLiv's lip sync.
+- **Smoke-test handle** (dev server only): `window.__animeRig.player` is the live `Player`, so a headless browser
+  (Playwright) can load a PSD through the file input, then set `player.idle = false` and drive `player.params`
+  (`eyeLOpen`, `eyeROpen`, `mouthOpen`, `angleX`, ...) to screenshot a blink, an open mouth or a head turn. It is not
+  set in `npm run build`.
 
 Camera caveat, from LivLiv's API.md: face tracking downloads about 8 MB of MediaPipe wasm from jsDelivr and the face
 model from Google, and MediaPipe itself sends usage statistics to Google (`odml.pa.googleapis.com`). Nothing leaves
@@ -181,6 +185,7 @@ thing. Checks (ids as printed in reports):
 | `layer-state`    | a layer is empty (no opaque pixels), or a required layer is hidden or has zero opacity (warns for hidden optional layers)                                                     |
 | `canvas-bounds`  | a layer is entirely outside the canvas (warns if it overhangs the edge)                                                                                                       |
 | `blend-mode`     | warns on modes LivLiv's PSD importer does not keep (it keeps normal, multiply, screen, linear dodge)                                                                          |
+| `extras`         | an `expr_*` or `soft_mass` layer is visible, badly named or out of range, brows have no patch, or there are two soft masses                                                   |
 
 #### Layer names
 
@@ -208,6 +213,26 @@ mouth layer simply rides along with that mouth. Other names LivLiv knows but thi
 `glasses`, `headwear`, `ribbon`, `accessory`, `clothes`, `ahoge` and `twintail_l` / `twintail_r`.
 
 Convention note: `_l` means the image-left side (the sample's `eye_l` is on the left of the picture).
+
+### Expressions and a soft mass (extras)
+
+LivLiv's PSD importer makes only the expressions it can infer (smile and shy from a blush, puffed from `mouth_pout`, ...).
+The playground adds two native LivLiv features from **hidden** layers that the importer skips
+(`src/lib/psd/extras.ts`, `src/lib/demo/extras-model.ts`):
+
+- `expr_<id>`: an expression patch over the face (eyes, mouth, blush), shown with `setExpression(id)`. It becomes a layer
+  with LivLiv role `expr`; the neutral eyes and mouth hide while it shows. `<id>` is a standard id (`angry`, `shy`, `puffed`,
+  `surprised`, `sad`, ...) or the character's own, starting `x_` (`expr_x_snarl`).
+- `expr_<id>_brows`: that expression's brows, drawn over the bangs (role `expr_brows`); the neutral brows fade out.
+- `soft_mass [setting=value ...]`: one or two opaque blobs marking a soft mass (LivLiv `rig.parts` kind `mass`). It sways with
+  the body and head, lifts with breathing and settles on a spring; everything drawn there moves together, so no layer has
+  to be cut out and nothing underneath is uncovered. Settings are LivLiv's: `max` (px), `hz`, `damp`, `drive`, `side`,
+  `swing`, `squash`, `lag`, `breath`, `talk`, `head=turn,nod,roll`, plus `top=from:to` (no motion above `from`) and
+  `pin=x1,y1,x2,y2,near,far` (a line kept still). Example: `soft_mass max=14 hz=2.3 damp=0.2 top=640:720`.
+
+`npm run png-to-psd` writes these layers hidden by name, and the validator's `extras` check keeps them well formed. In the
+playground, number keys show the expression with that hotkey and `0` or Escape goes back to neutral; a slider scales the
+soft mass when the character has one.
 
 ### Adding a character
 

@@ -21,7 +21,7 @@ export const layerState: Check = {
         });
         continue;
       }
-      if (!l.visible) {
+      if (!l.visible && l.role !== 'extra') {
         issues.push({
           check: 'layer-state',
           severity: required ? 'error' : 'warn',

@@ -22,6 +22,7 @@ describe('check registry', () => {
       'layer-state',
       'canvas-bounds',
       'blend-mode',
+      'extras',
     ]);
   });
 });

@@ -1,5 +1,5 @@
 // Test support: builds FlatPsd values without touching a PSD file. Exempt from the test-colocation rule.
-import { classifyLayer } from './flatten';
+import { roleOf } from './flatten';
 import type { FlatLayer, FlatPsd } from './types';
 
 export function layer(name: string, overrides: Partial<FlatLayer> = {}): FlatLayer {
@@ -8,7 +8,7 @@ export function layer(name: string, overrides: Partial<FlatLayer> = {}): FlatLay
     index: 0,
     name,
     group,
-    role: classifyLayer(name, group),
+    role: roleOf(name, group),
     visible: true,
     opacity: 1,
     blendMode: 'normal',

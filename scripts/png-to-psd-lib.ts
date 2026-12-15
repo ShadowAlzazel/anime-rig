@@ -13,6 +13,7 @@
  */
 import { readPsd, writePsd } from 'ag-psd';
 import { PNG } from 'pngjs';
+import { parseExtra } from '../src/lib/psd/extras';
 
 export interface PngLayer {
   /** source file name, e.g. "01_back_hair.png" */
@@ -200,6 +201,8 @@ export function assemblePsd(layers: PngLayer[]): AssembleResult {
       imageData: { width, height, data: merged },
       children: layers.map(cropToContent).map((l) => ({
         name: l.name,
+        // extras (expr_*, soft_mass) are hidden: LivLiv skips them, the playground reads them
+        ...(parseExtra(l.name) ? { hidden: true } : {}),
         left: l.left,
         top: l.top,
         right: l.left + l.width,

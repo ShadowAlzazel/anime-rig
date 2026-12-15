@@ -286,3 +286,7 @@ export function parseExtra(name: string): Extra | undefined {
     return { kind: 'invalid', reason: 'name an expression layer expr_<id> or expr_<id>_brows' };
   return exprExtra(m[1] as string, brows);
 }
+
+/** The LivLiv rig.chains id a swing extra compiles to (extras-model.ts); the layer editor finds it by this id. */
+export const swingChainId = (target: string): string =>
+  ('sw_' + target.replace(/[^A-Za-z0-9_]/g, '_')).slice(0, 64);

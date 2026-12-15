@@ -5,6 +5,7 @@
     resetTarget,
     setEdit,
     setHidden,
+    swingTargetOf,
   } from './demo/layer-editor-model';
   import type { EditorState, PhysicsTarget, PsdNode, PsdTree } from './demo/layer-editor-model';
 
@@ -59,7 +60,9 @@
     return targets.filter(
       (t) =>
         t.kind !== 'tuning' &&
-        (t.layers.some((l) => ids.has(l)) || (n.extra === 'mass' && t.id === 'part:soft_mass')),
+        (t.layers.some((l) => ids.has(l)) ||
+          (n.extra === 'mass' && t.id === 'part:soft_mass') ||
+          (n.extra === 'swing' && t.id === swingTargetOf(n.name))),
     );
   });
   const shown = $derived.by(() => {
@@ -135,7 +138,9 @@
               {isHidden(n) ? '◌' : '◉'}
             </button>
           {:else}
-            <span class="eye none" aria-hidden="true">{n.extra === 'mass' ? '◦' : ''}</span>
+            <span class="eye none" aria-hidden="true">
+              {n.extra === 'mass' || n.extra === 'swing' ? '◦' : ''}
+            </span>
           {/if}
           <button
             class="lpick"
@@ -161,7 +166,9 @@
                   ? 'soft mass'
                   : n.extra === 'expr'
                     ? 'expression'
-                    : 'invalid'}
+                    : n.extra === 'swing'
+                      ? 'swing'
+                      : 'invalid'}
               </span>
             {:else if !n.group}
               <span class="tag">{n.role}</span>

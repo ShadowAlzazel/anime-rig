@@ -6,7 +6,7 @@
  */
 import { readPsd } from 'ag-psd';
 import type { Layer } from 'ag-psd';
-import { parseExtra, STANDARD_EXPRESSIONS } from '../psd/extras';
+import { parseExtra, STANDARD_EXPRESSIONS, swingChainId } from '../psd/extras';
 // flatten.ts registers ag-psd's ImageData factory, which readPsd needs for layer pixels (Node and browser).
 import '../psd/flatten';
 import type { Extra, MassSettings } from '../psd/extras';
@@ -196,7 +196,7 @@ function addSwings(
       continue;
     }
     used.add(layer.id);
-    const id = ('sw_' + s.target.replace(/[^A-Za-z0-9_]/g, '_')).slice(0, 64);
+    const id = swingChainId(s.target);
     chains.push(swingChain(id, rope, s));
     layer.bones = [id];
     swings.push({ id, target: s.target, layerId: layer.id, rope, settings: s });

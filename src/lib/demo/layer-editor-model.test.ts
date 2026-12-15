@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  swingTargetOf,
   allNodes,
   buildModel,
   currentValue,
@@ -212,5 +213,35 @@ describe('soft_mass layer name', () => {
       'soft_mass max=30 hz=2.3 damp=0.2 top=640:720 pin=860,700,880,1000,20,90 drive=1.25',
     );
     expect(softMassLayerName(undefined, { hz: 2 })).toBe('soft_mass hz=2');
+  });
+});
+
+describe('swing markers', () => {
+  it('point at the rig.chains entry their swing extra compiles to', () => {
+    expect(swingTargetOf('swing cape_l attach=body hz=1.0:0.7 root=top')).toBe('chain:sw_cape_l');
+    expect(swingTargetOf('swing back_hair_l_out')).toBe('chain:sw_back_hair_l_out');
+    expect(swingTargetOf('soft_mass max=14')).toBeUndefined();
+  });
+  it('the editor lists a swung layer as a chain bound to that layer', () => {
+    const model: Json = {
+      layers: [{ id: 'psd_3', texture: 'textures/psd_3.png', bones: ['sw_cape_l'] }],
+      rig: {
+        chains: [
+          {
+            id: 'sw_cape_l',
+            attach: 'body',
+            k: [40, 18],
+            damp: 0.3,
+            points: [
+              [0, 0],
+              [0, 100],
+            ],
+          },
+        ],
+      },
+    };
+    const t = discoverPhysics(model, {}).find((x) => x.id === 'chain:sw_cape_l');
+    expect(t?.layers).toEqual(['psd_3']);
+    expect(t?.parent).toBe('body');
   });
 });

@@ -12,7 +12,7 @@ import { readPsd } from 'ag-psd';
 import type { Layer } from 'ag-psd';
 import '../psd/flatten';
 import { roleOf } from '../psd/flatten';
-import { parseExtra, MASS_RANGES } from '../psd/extras';
+import { parseExtra, swingChainId, MASS_RANGES } from '../psd/extras';
 
 export type Json = Record<string, unknown>;
 
@@ -36,8 +36,8 @@ export interface PsdNode {
   group: boolean;
   /** hidden in the PSD itself */
   hidden: boolean;
-  /** a hidden extra this repo reads (expr_*, soft_mass) */
-  extra?: 'expr' | 'mass' | 'invalid';
+  /** a hidden extra this repo reads (expr_*, soft_mass, swing) */
+  extra?: 'expr' | 'mass' | 'swing' | 'invalid';
   role: string;
   box?: Box;
   /** small PNG data URL, when pixels were read */
@@ -661,4 +661,10 @@ export function softMassLayerName(
     if (!seen.has(key) && v !== undefined) out.push(key + '=' + fmt(v));
   }
   return ['soft_mass', ...out].join(' ');
+}
+
+/** The physics target a hidden swing marker (swing <layer> k=v ...) drives, by the marker's PSD layer name. */
+export function swingTargetOf(name: string): string | undefined {
+  const e = parseExtra(name);
+  return e?.kind === 'swing' ? 'chain:' + swingChainId(e.settings.target) : undefined;
 }

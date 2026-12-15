@@ -239,6 +239,41 @@ playground, number keys show the expression with that hotkey and `0` or Escape g
 soft mass when the character has one. The **Expressions** panel shows one tile per face with its key; click a tile or
 press its key, and the face that is showing is highlighted (the highlight follows the player's own expression weights).
 
+### Layer viewer and physics editor
+
+Below the stage, two glass panels show and tune the loaded character (`src/lib/LayerEditor.svelte`, logic in
+`src/lib/demo/layer-editor-model.ts`). They only adjust what is already there: no layer can be created, deleted or
+re-parented, and the PSD itself is never changed.
+
+**Layers.** The PSD's own layer tree, top layer first, with groups, a thumbnail of each layer, and the role LivLiv gave
+it. Hidden extras (`expr_*`, `soft_mass`) are listed in italics with a dashed "hidden extra" tag. Hovering or picking a
+layer outlines its box on the stage. The eye button switches a layer (or a whole group) off and on in the player only;
+layers LivLiv merged into one (the mouth frames, the two brows, an eye white with its eye) switch together. This uses
+LivLiv's toggle slots: on load, every layer without a toggle of its own gets a viewer slot (`lv_<layer id>`), and the eye
+calls `player.setToggles()`, so switching is instant and keeps the pose.
+
+**Physics editor.** Pick a layer to see the physics tied to it, or choose any part from the **Edit** list. What shows up
+is discovered from the model LivLiv built, so new chains or soft parts appear on their own:
+
+| Target                                             | Sliders                                                                                                                                       | Applied by                                                                                 |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Motion feel (whole character)                      | hair swing (all, bangs, back hair), long hair sway, hair stuck to body (`hairRest`), hair wave, soft parts (all, mass, cheek, ear), breathing | `player.setTuning()`, instantly                                                            |
+| Swinging pieces (`rig.chains`)                     | stickiness at the root and tip (`k`), damping, drive, gravity/hang, max swing (`limit`), idle wind, idle frequency                            | rewritten into `model.json`, then the model is reloaded (the pose and expression are kept) |
+| Soft mass (`rig.parts` kind `mass`)                | max swing, spring speed (`hz`), damping, drive, sideways share, lag, lower-part swing, squash, breath lift, talk push                         | reload, as above                                                                           |
+| Ears, cheeks (`rig.parts`)                         | spring speed, damping, drive, max angle, hang, bend (ears)                                                                                    | reload                                                                                     |
+| Hair springs (`rig.hair`, when the model has them) | root/tip stiffness and damping, gain                                                                                                          | reload                                                                                     |
+| A part kind this page does not know                | each of its plain number fields                                                                                                               | reload                                                                                     |
+
+Each part shows what it is attached to (a chain's `attach` or the group of the layer it bends; the body for the soft
+mass) and which layers it bends. **reset** restores one part, **reset everything** restores all parts and shows all
+layers again.
+
+**Saving.** Changes are remembered in the browser per PSD file name (`localStorage`, key
+`anime-rig-layer-editor:<file name>`). **export JSON** downloads them (`<name>.physics.json`), **import JSON** reads that
+file back; entries for parts the loaded model does not have are skipped. For the soft mass, the editor also shows the
+`soft_mass ...` layer name that reproduces the tuned values (other settings such as `top`, `pin` and `head` are kept),
+ready to paste back into the PSD.
+
 ### Look and theme tokens
 
 All colours, the blur, radii, shadows, font and motion live as CSS custom properties in **`src/theme.css`**;

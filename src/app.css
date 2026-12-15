@@ -652,3 +652,26 @@ video.preview {
     transform: none;
   }
 }
+
+/* layer viewer + physics editor */
+.editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+.layer-highlight {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 2px dashed var(--accent-1);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent-1) 14%, transparent);
+  box-shadow: 0 0 0 2px var(--glass-strong);
+}
+@media (max-width: 900px) {
+  .editor-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

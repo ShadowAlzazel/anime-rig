@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { Player } from '@livliv-dev/player';
-  import { importModel, loadAny } from '@livliv-dev/player/import';
+  import { importModel } from '@livliv-dev/player/import';
   import type { ImportReport } from '@livliv-dev/player/import';
   import type { FaceTracking } from '@livliv-dev/player/tracking';
   import type { LipSync } from '@livliv-dev/player/voice';
@@ -16,6 +16,27 @@
   import { activeExpression, expressionForKey, firstPsd, initialTheme } from './lib/demo/ui-model';
   import type { Theme } from './lib/demo/ui-model';
   import type { ValidationReport } from './lib/psd/types';
+  import LayerEditor from './lib/LayerEditor.svelte';
+  import {
+    allNodes,
+    buildModel,
+    discoverPhysics,
+    emptyState,
+    exportSettings,
+    importSettings,
+    mapPsdToModel,
+    modelLayers,
+    needsReload,
+    readPsdTree,
+    resetAll,
+    softMassLayerName,
+    storageKey,
+    tuningChanges,
+    visibilityPatch,
+  } from './lib/demo/layer-editor-model';
+  import type { EditorState, PhysicsTarget, PsdTree } from './lib/demo/layer-editor-model';
+  import { layerThumb, modelBoxToCanvas } from './lib/demo/layer-thumbs';
+  import type { Box } from './lib/demo/layer-editor-model';
 
   // Every PSD under assets/characters/<name>/ shows up here, built into the bundle as a URL.
   const bundled = import.meta.glob('../assets/characters/*/*.psd', {
@@ -56,6 +77,195 @@
   let dragging = $state(false);
   let theme = $state<Theme>('light');
 
+  // Layer viewer and physics editor (layer-editor-model.ts).
+  let baseFiles: Map<string, Blob> | undefined;
+  let baseModel: Json = {};
+  let tree = $state<PsdTree>();
+  let mapping = $state<Record<string, string[]>>({});
+  let targets = $state<PhysicsTarget[]>([]);
+  let editor = $state<EditorState>(emptyState());
+  let selKey = $state<string | null>(null);
+  let hoverKey = $state<string | null>(null);
+  let psdFileName = $state('');
+  let softMassOriginal: string | undefined;
+  let editorNote = $state('');
+  let loadedRigKey = '';
+  let highlight = $state<Box>();
+  type Json = Record<string, unknown>;
+
+  // ---- layer viewer and physics editor ----
+
+  function setupEditor(bytes: Uint8Array, fileName: string, mappedRoles: Record<string, string>) {
+    psdFileName = fileName;
+    selKey = null;
+    hoverKey = null;
+    try {
+      tree = readPsdTree(bytes, layerThumb);
+      mapping = mapPsdToModel(tree, baseModel, mappedRoles);
+    } catch {
+      tree = undefined;
+      mapping = {};
+    }
+    softMassOriginal = tree
+      ? allNodes(tree.nodes).find((n) => n.extra === 'mass')?.name
+      : undefined;
+    targets = discoverPhysics(baseModel, {});
+    editor = emptyState();
+    editorNote = '';
+    try {
+      const saved = localStorage.getItem(storageKey(fileName));
+      if (saved) {
+        editor = importSettings(
+          saved,
+          targets,
+          modelLayers(baseModel).map((l) => l.id),
+        ).state;
+        editorNote = 'restored the settings saved for ' + fileName;
+      }
+    } catch {
+      // no saved settings, or storage blocked
+    }
+  }
+
+  function buildFiles(s: EditorState): Map<string, Blob> {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a plain map of package files handed to player.load(), never read reactively
+    const files = new Map(baseFiles ?? []);
+    const model = buildModel(baseModel, s, targets);
+    files.set('model.json', new Blob([JSON.stringify(model)], { type: 'application/json' }));
+    return files;
+  }
+  const rigKey = (s: EditorState) =>
+    JSON.stringify(Object.entries(s.physics).filter(([id]) => id !== 'tuning'));
+
+  function massFromEditor(): number {
+    return editor.physics.tuning?.partsMass ?? 1;
+  }
+
+  /** Tuning and visibility apply without a reload. */
+  function applyLive(s: EditorState) {
+    if (!player) return;
+    const tuning = targets.find((t) => t.id === 'tuning');
+    if (tuning) player.setTuning(tuningChanges(s, tuning) as Parameters<Player['setTuning']>[0]);
+    player.setToggles(visibilityPatch(baseModel, s.hidden));
+  }
+
+  let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+  let reloading = false;
+  async function reloadEdited() {
+    if (!player || reloading) return;
+    reloading = true;
+    try {
+      const expr = active;
+      await player.load(buildFiles(editor));
+      loadedRigKey = rigKey(editor);
+      applyLive(editor);
+      if (expr) player.setExpression(expr);
+    } catch (e) {
+      editorNote = 'could not apply: ' + (e instanceof Error ? e.message : String(e));
+    } finally {
+      reloading = false;
+      if (loadedRigKey !== rigKey(editor)) void reloadEdited();
+    }
+  }
+
+  function persist(s: EditorState) {
+    if (!psdFileName) return;
+    try {
+      if (Object.keys(s.physics).length === 0 && s.hidden.length === 0)
+        localStorage.removeItem(storageKey(psdFileName));
+      else
+        localStorage.setItem(
+          storageKey(psdFileName),
+          JSON.stringify(exportSettings(psdFileName, s)),
+        );
+    } catch {
+      // storage blocked: settings last for this visit only
+    }
+  }
+
+  function editorChanged(s: EditorState) {
+    editor = s;
+    massAmount = massFromEditor();
+    persist(s);
+    applyLive(s);
+    if (needsReload(s) || loadedRigKey !== rigKey(s)) {
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => void reloadEdited(), 140);
+    }
+  }
+
+  function resetEverything() {
+    editorChanged(resetAll());
+    editorNote = 'everything is back to the PSD and model defaults';
+  }
+
+  function downloadSettings() {
+    const blob = new Blob([JSON.stringify(exportSettings(psdFileName, editor), null, 2)], {
+      type: 'application/json',
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.style.display = 'none';
+    document.body.append(a);
+    a.download = psdFileName.replace(/\.psd$/i, '') + '.physics.json';
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function importSettingsFile(file: File) {
+    try {
+      const r = importSettings(
+        await file.text(),
+        targets,
+        modelLayers(baseModel).map((l) => l.id),
+      );
+      editorChanged(r.state);
+      editorNote =
+        'imported ' + file.name + (r.dropped ? ' (' + r.dropped + ' unknown entries skipped)' : '');
+    } catch (e) {
+      editorNote = 'import failed: ' + (e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const layerNames = $derived.by(() => {
+    const out: Record<string, string> = {};
+    if (tree)
+      for (const n of allNodes(tree.nodes))
+        for (const id of mapping[n.key] ?? []) out[id] = out[id] ? out[id] + ', ' + n.name : n.name;
+    return out;
+  });
+
+  const softMassName = $derived.by(() => {
+    const mass = targets.find((t) => t.id === 'part:soft_mass');
+    if (!mass) return '';
+    return softMassLayerName(softMassOriginal, editor.physics['part:soft_mass'] ?? {});
+  });
+
+  // Outline the hovered (or else selected) layer on the stage.
+  $effect(() => {
+    const key = hoverKey ?? selKey;
+    if (!key || !tree || !player || !canvas || !loaded) {
+      highlight = undefined;
+      return;
+    }
+    const node = allNodes(tree.nodes).find((n) => n.key === key);
+    let frame = 0;
+    const tick = () => {
+      if (node?.box && player && canvas) {
+        try {
+          const b = modelBoxToCanvas((x, y) => player!.canvasToModel(x, y), node.box);
+          if (b) highlight = b;
+        } catch {
+          highlight = undefined;
+        }
+      } else highlight = undefined;
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  });
+
   const busy = $derived(status.startsWith('loading') || status === 'starting...');
   const statusDot = $derived(
     error || status.includes('fail') || status.startsWith('not loaded')
@@ -79,21 +289,28 @@
     status = 'loading ' + prepared.name + '...';
     try {
       // Hidden expr_* / soft_mass layers become native LivLiv expressions and a soft mass (extras-model.ts).
-      const extras = readExtraLayers(new Uint8Array(await prepared.file.arrayBuffer()));
+      const bytes = new Uint8Array(await prepared.file.arrayBuffer());
+      const extras = readExtraLayers(bytes);
+      const imported = await importModel(prepared.file, { name: prepared.name });
+      importReport = imported.report;
+      let files = imported.files;
       if (extras.length > 0) {
-        const imported = await importModel(prepared.file, { name: prepared.name });
-        const { files, summary } = await applyExtras(imported, extras, encodePngInBrowser);
-        await player.load(files);
-        importReport = imported.report;
-        extrasNote = 'extras: ' + summary.join(', ');
+        const applied = await applyExtras(imported, extras, encodePngInBrowser);
+        files = applied.files;
+        extrasNote = 'extras: ' + applied.summary.join(', ');
       } else {
-        importReport = (await loadAny(player, prepared.file, { name: prepared.name })).report;
         extrasNote = '';
       }
+      baseFiles = files;
+      baseModel = JSON.parse(await (files.get('model.json') as Blob).text()) as Json;
+      setupEditor(bytes, prepared.file.name, imported.report.mappedRoles);
+      await player.load(buildFiles(editor));
+      loadedRigKey = rigKey(editor);
+      applyLive(editor);
       expressions = player.expressions.map((e) => ({ id: e.id, label: e.label, hotkey: e.hotkey }));
       active = null;
       hasMass = !!player.model?.parts?.some((p) => p.kind === 'mass');
-      massAmount = 1;
+      massAmount = massFromEditor();
       loaded = true;
       loadedName = prepared.name;
       status = prepared.name + ': ' + summarizeReport(prepared.report);
@@ -206,7 +423,7 @@
     if (player) player.idle = idle;
   });
   $effect(() => {
-    if (player && hasMass) player.setTuning({ ...player.tuning, partsMass: massAmount });
+    // the soft mass slider and the physics editor share one value (see editorChanged)
   });
 
   function showExpression(id: string | null) {
@@ -322,6 +539,14 @@
       <div class="glass stage" class:dragging>
         <div class="stage-inner">
           <canvas bind:this={canvas}></canvas>
+          {#if highlight}
+            <div
+              class="layer-highlight"
+              data-layer-highlight
+              style="left: {canvas?.offsetLeft ?? 0}px; top: {canvas?.offsetTop ??
+                0}px; transform: translate({highlight.x}px, {highlight.y}px); width: {highlight.w}px; height: {highlight.h}px"
+            ></div>
+          {/if}
         </div>
         {#if !loaded && !busy}
           <div class="empty">
@@ -423,6 +648,17 @@
               max="2"
               step="0.1"
               bind:value={massAmount}
+              oninput={() => {
+                const t = targets.find((t) => t.id === 'tuning');
+                if (t)
+                  editorChanged({
+                    ...editor,
+                    physics: {
+                      ...editor.physics,
+                      tuning: { ...(editor.physics.tuning ?? {}), partsMass: massAmount },
+                    },
+                  });
+              }}
               style="--fill: {(massAmount / 2) * 100}%"
               aria-label="Soft mass bounce"
             />
@@ -533,6 +769,26 @@
       </div>
     </section>
   </div>
+
+  <section class="editor-row" aria-label="Layers and physics">
+    <LayerEditor
+      {tree}
+      {mapping}
+      {targets}
+      {editor}
+      selected={selKey}
+      {layerNames}
+      {softMassName}
+      fileName={psdFileName}
+      note={editorNote}
+      onchange={editorChanged}
+      onselect={(k: string | null) => (selKey = k)}
+      onhover={(k: string | null) => (hoverKey = k)}
+      onresetall={resetEverything}
+      onexport={downloadSettings}
+      onimport={importSettingsFile}
+    />
+  </section>
 
   <footer class="foot">made with care · PSDs stay in your browser</footer>
 </div>

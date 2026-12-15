@@ -15,4 +15,11 @@ describe('role-mapping', () => {
     const issues = roleMapping.run(psdFrom([...GOOD_ORDER, 'face']));
     expect(issues.some((i) => i.message.includes('"face"'))).toBe(true);
   });
+  it('accepts long hair split into several back_hair sections', () => {
+    expect(
+      roleMapping.run(
+        psdFrom(['back_hair', 'back_hair_l_out', 'back_hair_r_in', ...GOOD_ORDER.slice(1)]),
+      ),
+    ).toEqual([]);
+  });
 });

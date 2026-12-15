@@ -2,6 +2,8 @@ import { writePsd } from 'ag-psd';
 import { describe, expect, it } from 'vitest';
 import { applyExtras, augmentModel, findLobes, readExtraLayers } from './extras-model';
 import type { ExtraLayer, RgbaImage } from './extras-model';
+import { SWING_DEFAULTS } from '../psd/extras';
+import { swingsOf } from './physics-model';
 
 const img = (w: number, h: number, paint: (x: number, y: number) => boolean): RgbaImage => {
   const data = new Uint8ClampedArray(w * h * 4);
@@ -143,5 +145,80 @@ describe('readExtraLayers and applyExtras', () => {
       expressions: { id: string }[];
     };
     expect(json.expressions.map((e) => e.id)).toEqual(['smile', 'angry']);
+  });
+});
+describe('swings', () => {
+  const strip = img(10, 60, () => true);
+  const swingModel = () => ({
+    layers: [
+      { id: 'psd_0', group: 'body', x: 0, y: 0, w: 64, h: 64 },
+      { id: 'psd_1', group: 'body', x: 10, y: 20, w: 10, h: 60, bones: ['ch_psd_1'] },
+      { id: 'psd_2', group: 'hair_front', x: 30, y: 5, w: 8, h: 30, bones: ['ch_psd_2'] },
+    ],
+    rig: {
+      chains: [
+        {
+          id: 'ch_psd_1',
+          points: [
+            [15, 20],
+            [15, 80],
+          ],
+        },
+        {
+          id: 'ch_psd_2',
+          points: [
+            [34, 5],
+            [34, 35],
+          ],
+        },
+      ],
+    },
+  });
+  const swing = (target: string, t?: ExtraLayer['target']): ExtraLayer => ({
+    name: 'swing ' + target,
+    extra: { kind: 'swing', settings: { target, ...SWING_DEFAULTS, attach: 'body', max: 25 } },
+    left: 10,
+    top: 20,
+    image: strip,
+    ...(t ? { target: t } : {}),
+  });
+  it('replaces the rope LivLiv gave a layer with the swing, keeps other ropes, and records the swing', () => {
+    const { model: out, summary } = augmentModel(swingModel(), [
+      swing('ribbon_bow', { index: 1, left: 10, top: 20, width: 10, height: 60 }),
+      swing('lost'),
+    ]);
+    const layers = out.layers as { id: string; bones?: string[] }[];
+    expect(layers[1]?.bones).toEqual(['sw_ribbon_bow']);
+    const chains = (out.rig as { chains: { id: string; limit?: number; attach?: string }[] })
+      .chains;
+    expect(chains.map((c) => c.id)).toEqual(['ch_psd_2', 'sw_ribbon_bow']);
+    expect(chains[1]).toMatchObject({ limit: 25, attach: 'body' });
+    expect(swingsOf(out)).toMatchObject([
+      { id: 'sw_ribbon_bow', target: 'ribbon_bow', layerId: 'psd_1' },
+    ]);
+    expect(summary).toEqual(['1 swinging piece', 'swing without its layer: lost']);
+  });
+  it('finds the layer by its box when the id differs', () => {
+    const { model: out } = augmentModel(swingModel(), [
+      swing('strand', { index: 7, left: 30, top: 5, width: 8, height: 30 }),
+    ]);
+    expect((out.layers as { bones?: string[] }[])[2]?.bones).toEqual(['sw_strand']);
+  });
+  it('reads which PSD layer a swing moves', () => {
+    const psd = writePsd({
+      width: 64,
+      height: 64,
+      children: [
+        { name: 'body', left: 0, top: 0, imageData: square },
+        { name: 'ribbon_bow', left: 10, top: 20, imageData: strip },
+        { name: 'swing ribbon_bow attach=body', hidden: true, left: 10, top: 20, imageData: strip },
+        { name: 'swing nothing', hidden: true, left: 10, top: 20, imageData: strip },
+      ],
+    });
+    const extras = readExtraLayers(new Uint8Array(psd));
+    expect(extras.map((x) => [x.name, x.target])).toEqual([
+      ['swing ribbon_bow attach=body', { index: 1, left: 10, top: 20, width: 10, height: 60 }],
+      ['swing nothing', undefined],
+    ]);
   });
 });
